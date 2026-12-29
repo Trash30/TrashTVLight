@@ -1,0 +1,25 @@
+# Compilation
+build/
+.gradle/
+.kotlin/
+bin/
+obj/
+# Réglages propres au PC
+local.properties
+.vs/
+.idea/
+*.user
+# Livrables et sauvegardes
+*.apk
+*.zip
+/TrashTVLight-Windows/
+/sauvegarde-*/
+# Captures d'écran de test
+/a*.png
+/shot*.png
+/splash.png
+/TrashTVLight/*.png
+# Secrets
+*.jks
+*.keystore
+.env

@@ -1,0 +1,153 @@
+<Application x:Class="TrashTVLight.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:l="clr-namespace:TrashTVLight">
+    <Application.Resources>
+        <SolidColorBrush x:Key="Bg" Color="#0D1013"/>
+        <SolidColorBrush x:Key="Surf" Color="#171B20"/>
+        <SolidColorBrush x:Key="SurfHi" Color="#242A31"/>
+        <SolidColorBrush x:Key="Accent" Color="#7FD1C7"/>
+        <SolidColorBrush x:Key="TextHi" Color="#E8ECEF"/>
+        <SolidColorBrush x:Key="TextLo" Color="#8A949E"/>
+        <SolidColorBrush x:Key="Warn" Color="#E6B86A"/>
+
+        <Style TargetType="TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+
+        <!-- Tuile cliquable : base de tous les boutons -->
+        <Style x:Key="Tile" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource Surf}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextHi}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="B" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="2" CornerRadius="10">
+                            <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="{DynamicResource Accent}"/></Trigger>
+                            <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value="0.5"/></Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True"/>
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling"/>
+            <Setter Property="VirtualizingPanel.ScrollUnit" Value="Pixel"/>
+        </Style>
+        <Style TargetType="ListBoxItem">
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem"><ContentPresenter/></ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="TextBox">
+            <Setter Property="Background" Value="{DynamicResource Surf}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextHi}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource Accent}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SurfHi}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="Padding" Value="10,9"/>
+        </Style>
+        <Style TargetType="PasswordBox">
+            <Setter Property="Background" Value="{DynamicResource Surf}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextHi}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource Accent}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource SurfHi}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="Padding" Value="10,9"/>
+        </Style>
+
+        <!-- Barre de défilement fine -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Width" Value="10"/>
+            <Setter Property="MinWidth" Value="10"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb"><Border Background="#3A424B" CornerRadius="4" Margin="2"/></ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="Orientation" Value="Horizontal">
+                    <Setter Property="Width" Value="Auto"/>
+                    <Setter Property="Height" Value="8"/>
+                    <Setter Property="MinHeight" Value="8"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ScrollBar">
+                                <Grid Background="Transparent">
+                                    <Track x:Name="PART_Track">
+                                        <Track.Thumb>
+                                            <Thumb>
+                                                <Thumb.Template>
+                                                    <ControlTemplate TargetType="Thumb"><Border Background="#3A424B" CornerRadius="3" Margin="1"/></ControlTemplate>
+                                                </Thumb.Template>
+                                            </Thumb>
+                                        </Track.Thumb>
+                                    </Track>
+                                </Grid>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Ligne de liste : chaînes, épisodes, replay, réglages -->
+        <DataTemplate DataType="{x:Type l:RowVm}">
+            <Button Style="{StaticResource Tile}" Margin="0,0,8,6" MinHeight="54" Command="{Binding Click}" ContextMenu="{Binding Menu}">
+                <Grid Margin="14,6">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Lead}" Foreground="{DynamicResource TextLo}" FontSize="14" MinWidth="44" VerticalAlignment="Center" Visibility="{Binding LeadVis}"/>
+                    <Border Grid.Column="1" Width="40" Height="40" CornerRadius="8" Background="{DynamicResource SurfHi}" Margin="0,0,14,0" Visibility="{Binding IconVis}">
+                        <Image l:Img.Url="{Binding Icon}" Stretch="Uniform"/>
+                    </Border>
+                    <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" Foreground="{Binding TitleBrush}"/>
+                        <TextBlock Text="{Binding Sub}" FontSize="12.5" Foreground="{DynamicResource TextLo}" Visibility="{Binding SubVis}"/>
+                    </StackPanel>
+                    <ProgressBar Grid.Column="3" Width="110" Height="4" Maximum="1" Value="{Binding Progress, Mode=OneWay}" Visibility="{Binding ProgressVis}" Margin="12,0" BorderThickness="0" Background="#33FFFFFF" Foreground="{DynamicResource Accent}"/>
+                    <TextBlock Grid.Column="4" Text="{Binding Right}" FontSize="14" Foreground="{DynamicResource Accent}" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                    <Button Grid.Column="5" Style="{StaticResource Tile}" Background="Transparent" Width="34" Height="34" Margin="8,0,0,0" Command="{Binding Star}" Visibility="{Binding StarVis}" ToolTip="Favori">
+                        <TextBlock Text="{Binding StarText}" FontSize="18" Foreground="{DynamicResource Warn}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
+                </Grid>
+            </Button>
+        </DataTemplate>
+    </Application.Resources>
+</Application>
