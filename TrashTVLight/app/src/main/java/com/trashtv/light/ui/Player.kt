@@ -231,7 +231,7 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
             }
         }
     }
-    LaunchedEffect(menu) { delay(60); runCatching { if (menu) menuFr.requestFocus() else fr.requestFocus() } }
+    LaunchedEffect(menu, menuTick) { delay(60); runCatching { if (menu) menuFr.requestFocus() else fr.requestFocus() } }
 
     fun zapBy(d: Int) {
         if (zap.isEmpty()) return
@@ -254,14 +254,6 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
         if (t != null) playFrom(t, t.offsetAt(android.os.SystemClock.elapsedRealtime() - 2000)) else reload++
         behind = 0; infoTick++
     }
-    /** Avance ou recule dans le direct mis en tampon. */
-    fun shift(ms: Long) {
-        val t = ts ?: run { infoTick++; return }
-        val now = android.os.SystemClock.elapsedRealtime()
-        val target = shownAt(t) + ms
-        if (ms > 0 && now - target < 4000) goLive()
-        else { playFrom(t, t.offsetAt(target), player.playWhenReady); behind = (now - target).coerceIn(0, t.depthMs()); infoTick++ }
-    }
 
     BackHandler { if (menu) menu = false else onExit() }
 
@@ -278,13 +270,13 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
                     in KEYCODE_NUMPAD_0..KEYCODE_NUMPAD_9 -> { if (isLive) { digits = (digits + (code - KEYCODE_NUMPAD_0)).takeLast(4); true } else false }
                     KEYCODE_DPAD_UP, KEYCODE_CHANNEL_UP, KEYCODE_MEDIA_NEXT -> { if (isLive) zapBy(1) else infoTick++; true }
                     KEYCODE_DPAD_DOWN, KEYCODE_CHANNEL_DOWN, KEYCODE_MEDIA_PREVIOUS -> { if (isLive) zapBy(-1) else menu = true; true }
-                    // Direct : un saut tous les quatre répétitions, le temps de rouvrir le tampon
-                    KEYCODE_DPAD_LEFT -> { if (!isLive) seek(-(10_000L + minOf(rep, 20) * 4000L)) else if (rep % 4 == 0) shift(-(10_000L + minOf(rep, 20) * 2000L)); true }
-                    KEYCODE_DPAD_RIGHT -> { if (!isLive) seek(10_000L + minOf(rep, 20) * 4000L) else if (rep % 4 == 0) shift(10_000L + minOf(rep, 20) * 2000L); true }
-                    KEYCODE_MEDIA_REWIND -> { if (!isLive) seek(-30_000) else shift(-30_000); true }
-                    KEYCODE_MEDIA_FAST_FORWARD -> { if (!isLive) seek(30_000) else shift(30_000); true }
+                    // Direct : pas de navigation dans le flux, flèche droite ouvre le menu
+                    KEYCODE_DPAD_LEFT -> { if (isLive) infoTick++ else seek(-(10_000L + minOf(rep, 20) * 4000L)); true }
+                    KEYCODE_DPAD_RIGHT -> { if (isLive) menu = true else seek(10_000L + minOf(rep, 20) * 4000L); true }
+                    KEYCODE_MEDIA_REWIND -> { if (!isLive) seek(-30_000); true }
+                    KEYCODE_MEDIA_FAST_FORWARD -> { if (!isLive) seek(30_000); true }
                     KEYCODE_DPAD_CENTER, KEYCODE_ENTER, KEYCODE_NUMPAD_ENTER -> {
-                        if (err) { errN = 0; if (ts != null) goLive() else player.prepare() } else if (isLive && !paused) menu = true else togglePlay(); true
+                        if (err) { errN = 0; if (ts != null) goLive() else player.prepare() } else if (isLive) menu = true else togglePlay(); true
                     }
                     KEYCODE_MEDIA_PLAY_PAUSE -> { togglePlay(); true }
                     KEYCODE_MEDIA_PLAY -> { if (paused) togglePlay(); true }
@@ -351,7 +343,7 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { T(fmtTime(now.start), 15, TextLo, modifier = Modifier.width(52.dp)); T(now.title, 15, TextLo) }
                             }
                         }
-                        T(if (paused) "OK reprendre · ◀ ▶ ±10 s" else "▲ ▼ chaîne · ◀ ▶ ±10 s · OK menu", 13, TextLo)
+                        T(if (paused) "OK menu, puis Reprendre" else "▲ ▼ chaîne · OK ou ▶ menu : pause, favori", 13, TextLo)
                     }
                 } else {
                     Column {
