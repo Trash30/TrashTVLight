@@ -78,7 +78,7 @@ class Repo(private val ctx: Context) {
     init {
         if (account.value != null) scope.launch {
             val content = dao.countOnce() == 0 || isOld(prefs.lastSync, CONTENT_MAX_AGE)
-            if (content || dao.epgCount() == 0 || isOld(prefs.lastEpg, EPG_MAX_AGE)) syncAll(contentToo = content)
+            if (content || isOld(prefs.lastEpg, EPG_MAX_AGE)) syncAll(contentToo = content)
         }
     }
 
@@ -144,8 +144,8 @@ class Repo(private val ctx: Context) {
                 }
             }
             db.clearAllTables()
+            account.value = a   // avant saveAccount : une synchro de l'ancien compte ne peut plus écrire ses dates
             prefs.saveAccount(a)
-            account.value = a
             scope.launch { syncAll(true) }
             null
         } catch (e: Exception) {
@@ -170,16 +170,18 @@ class Repo(private val ctx: Context) {
         try {
             if (contentToo) {
                 syncMsg.value = "Connexion…"
-                if (a.isXtream) syncXtream(a) else syncM3u(a)
-                prefs.lastSync = System.currentTimeMillis()
+                val complete = if (a.isXtream) syncXtream(a) else syncM3u(a)
+                if (complete && account.value == a) prefs.lastSync = System.currentTimeMillis()
             }
         } catch (e: Exception) {
             error.value = "Chargement impossible : ${e.message}"
         } finally { syncMsg.value = null }
+        if (account.value != a) return   // compte changé entre-temps
         try {
             epgMsg.value = "Guide TV en cours de mise à jour…"
             prefs.lastEpg = 0   // guide interrompu en cours de route : à reprendre au prochain lancement
-            if (syncEpg(a)) prefs.lastEpg = System.currentTimeMillis()
+            syncEpg(a)
+            if (account.value == a) prefs.lastEpg = System.currentTimeMillis()
         } catch (_: Exception) { } finally { epgMsg.value = null }
     }
 
@@ -190,7 +192,9 @@ class Repo(private val ctx: Context) {
         }
     }
 
-    private suspend fun syncXtream(a: Account) {
+    /** Renvoie false si une réponse du serveur semble incomplète. */
+    private suspend fun syncXtream(a: Account): Boolean {
+        var complete = true
         val defs = listOf(
             Triple("LIVE", "get_live_categories", "get_live_streams") to "chaînes",
             Triple("VOD", "get_vod_categories", "get_vod_streams") to "films",
@@ -231,20 +235,24 @@ class Repo(private val ctx: Context) {
             }
             if (batch.isNotEmpty()) dao.insItems(batch.toList())
             if (extra.isNotEmpty()) dao.insCats(extra)
-            purge(kind, oldIds, seen, oldCats, known)
+            if (!purge(kind, oldIds, seen, oldCats, known)) complete = false
         }
+        return complete
     }
 
-    /** Supprime ce qui a disparu du serveur, une fois la mise à jour terminée avec succès. */
-    private suspend fun purge(kind: String, oldIds: Set<String>, seen: Set<String>, oldCats: List<Cat>, newCatRids: Set<String>) {
+    /** Supprime ce qui a disparu du serveur, une fois la mise à jour terminée avec succès. Renvoie false si la réponse semble incomplète. */
+    private suspend fun purge(kind: String, oldIds: Set<String>, seen: Set<String>, oldCats: List<Cat>, newCatRids: Set<String>): Boolean {
         // Garde-fou : une réponse vide ou très réduite du serveur (erreur, limite de connexions…)
         // ne doit jamais vider le catalogue.
-        if (seen.isEmpty() || (oldIds.size >= 50 && seen.size < oldIds.size / 2)) return
+        // Vide sans catégorie ni ancien contenu : l'abonnement n'en propose simplement pas.
+        if (seen.isEmpty()) return oldIds.isEmpty() && newCatRids.isEmpty()
+        if (oldIds.size >= 50 && seen.size < oldIds.size / 2) return false
         (oldIds - seen).chunked(500).forEach { dao.delItemsByIds(it) }
         oldCats.filter { it.rid !in newCatRids }.forEach { dao.delCat(kind, it.rid) }
+        return true
     }
 
-    private suspend fun syncM3u(a: Account) {
+    private suspend fun syncM3u(a: Account): Boolean {
         syncMsg.value = "Chargement de la playlist…"
         val hidden = HashSet<String>()
         for (k in listOf("LIVE", "VOD", "SERIES")) dao.catsOnce(k).filter { it.hidden }.forEach { hidden += "$k|${it.rid}" }
@@ -290,12 +298,12 @@ class Repo(private val ctx: Context) {
                     }
                     line = br.readLine()
                 }
-                prefs.m3uEpg = epgUrl?.split(',')?.first()?.trim()?.ifBlank { null }
+                if (account.value == a) prefs.m3uEpg = epgUrl?.split(',')?.first()?.trim()?.ifBlank { null }
             }
         }
         if (batch.isNotEmpty()) dao.insItems(batch.toList())
         dao.insCats(cats.values.toList())
-        for (k in kinds) purge(k, oldIds[k]!!, seen, oldCats[k]!!, cats.values.filter { it.kind == k }.map { it.rid }.toSet())
+        return kinds.map { k -> purge(k, oldIds[k]!!, seen, oldCats[k]!!, cats.values.filter { it.kind == k }.map { it.rid }.toSet()) }.all { it }
     }
 
     // ---------- EPG ----------
@@ -312,11 +320,10 @@ class Repo(private val ctx: Context) {
         return ep * 1000
     }
 
-    /** Renvoie false s'il n'y avait rien à charger. */
-    private suspend fun syncEpg(a: Account): Boolean {
-        val url = if (a.isXtream) "${a.server}/xmltv.php?username=${Uri.encode(a.user)}&password=${Uri.encode(a.pass)}" else (prefs.m3uEpg ?: return false)
+    private suspend fun syncEpg(a: Account) {
+        val url = if (a.isXtream) "${a.server}/xmltv.php?username=${Uri.encode(a.user)}&password=${Uri.encode(a.pass)}" else (prefs.m3uEpg ?: return)
         val ids = dao.epgIds().toHashSet()
-        if (ids.isEmpty()) return false
+        if (ids.isEmpty()) return
         val now = System.currentTimeMillis()
         get(url).use { r ->
             var input: InputStream = BufferedInputStream(r.body!!.byteStream(), 65536)
@@ -358,7 +365,6 @@ class Repo(private val ctx: Context) {
             if (first) dao.delEpg()
             if (batch.isNotEmpty()) dao.insEpg(batch.toList())
         }
-        return true
     }
 
     suspend fun nowMap(cid: String): Map<String, Epg> {
@@ -422,7 +428,7 @@ class Repo(private val ctx: Context) {
     }
 
     /** Contenu autorisé : catégories entières, et titres cochés un par un dans les catégories de [partial]. */
-    private class KidScope(val whole: Set<String>, val picks: Set<String>, partial: Set<String>) {
+    private class KidScope(val whole: Set<String>, val picks: Set<String>, val partial: Set<String>) {
         val cids = (whole + partial).toList()
         fun allows(i: Item) = i.cid in whole || i.id in picks
     }
@@ -459,7 +465,12 @@ class Repo(private val ctx: Context) {
     fun latest(kind: String): Flow<List<Item>> {
         if (!kids.value) return dao.latest(kind)
         val k = kidScope(kind)
-        return dao.latestIn(kind, k.cids).map { l -> l.asSequence().filter(k::allows).take(30).toList() }.flowOn(Dispatchers.Default)
+        val whole = dao.latestIn(kind, k.whole.toList())
+        val partial = (k.partial - k.whole).toList()
+        if (partial.isEmpty()) return whole
+        // Titres cochés un par un : on ne lit que les identifiants, puis les 30 fiches utiles
+        val picked = dao.latestIdsIn(kind, partial).map { ids -> dao.itemsByIds(ids.asSequence().filter { it in k.picks }.take(30).toList()) }
+        return combine(whole, picked) { w, p -> (w + p).sortedByDescending { it.added }.take(30) }.flowOn(Dispatchers.Default)
     }
     fun searchIndex(kind: String): Flow<List<Search.Entry>> {
         val items = if (kids.value) { val k = kidScope(kind); dao.searchableIn(kind, k.cids).map { l -> l.filter(k::allows) } } else dao.searchable(kind)

@@ -61,7 +61,7 @@ Un espace séparé où seuls les contenus autorisés apparaissent.
 
 **Pré-cocher selon les noms** sélectionne les catégories qui évoquent les enfants (jeunesse, dessins animés…). Cela se fait aussi tout seul à la première activation si rien n'est coché. **Vérifiez cette sélection** : elle ne se base que sur les noms. Dans une catégorie autorisée en entier, les contenus ajoutés plus tard par le fournisseur sont visibles eux aussi.
 
-Si le fournisseur déplace dans une autre catégorie un titre coché un par un, ce titre n'est plus autorisé : cochez-le à nouveau dans sa nouvelle catégorie.
+Si le fournisseur déplace dans une autre catégorie un titre coché un par un, il n'apparaît plus forcément : cochez-le à nouveau dans sa nouvelle catégorie.
 
 ### Entrer et sortir
 
@@ -74,14 +74,14 @@ En mode Kids, les onglets Replay et Réglages disparaissent. Les favoris et « R
 
 ## Mise à jour des données
 
-Au lancement, l'appli ne recharge que ce qui est trop ancien :
+Quand elle démarre, l'appli ne recharge que ce qui est trop ancien :
 
 | Données | Rechargées au lancement si elles ont plus de |
 | --- | --- |
 | Chaînes, films et séries | 12 h |
 | Guide TV | 4 h |
 
-Un film tout juste ajouté par le fournisseur peut donc ne pas apparaître tout de suite. Pour tout recharger sans attendre : **Réglages > Actualiser les données**.
+Un film tout juste ajouté par le fournisseur peut donc ne pas apparaître tout de suite. Si la TV garde l'appli ouverte en arrière-plan, y revenir ne recharge rien. Pour tout recharger sans attendre : **Réglages > Actualiser les données**.
 
 ## Réglages utiles
 

@@ -89,7 +89,9 @@ interface AppDao {
     // Les titres cochés un par un sont filtrés dans Repo : SQLite limite une requête à 999 variables avant Android 12.
     @Query("SELECT item.* FROM item JOIN fav ON fav.id='K~'||item.id WHERE item.kind=:kind ORDER BY CASE WHEN item.kind='LIVE' THEN fav.added ELSE -fav.added END") fun favsK(kind: String): Flow<List<Item>>
     @Query("SELECT * FROM item WHERE kind=:kind AND cid IN (:cids) ORDER BY name") fun searchableIn(kind: String, cids: List<String>): Flow<List<Item>>
-    @Query("SELECT * FROM item WHERE kind=:kind AND cid IN (:cids) ORDER BY added DESC, rowid DESC") fun latestIn(kind: String, cids: List<String>): Flow<List<Item>>
+    @Query("SELECT * FROM item WHERE kind=:kind AND cid IN (:cids) ORDER BY added DESC, rowid DESC LIMIT 30") fun latestIn(kind: String, cids: List<String>): Flow<List<Item>>
+    @Query("SELECT id FROM item WHERE kind=:kind AND cid IN (:cids) ORDER BY added DESC, rowid DESC") fun latestIdsIn(kind: String, cids: List<String>): Flow<List<String>>
+    @Query("SELECT * FROM item WHERE id IN (:ids) ORDER BY added DESC, rowid DESC") suspend fun itemsByIds(ids: List<String>): List<Item>
     @Query("SELECT * FROM item WHERE kind='LIVE' AND cid IN (:cids) ORDER BY num, name") suspend fun liveIn(cids: List<String>): List<Item>
     @Query("SELECT * FROM item WHERE kind='LIVE' AND num=:n AND cid IN (:cids)") suspend fun liveByNumIn(n: Int, cids: List<String>): List<Item>
     @Query("SELECT epg.* FROM epg JOIN item ON item.epgId=epg.epgId JOIN fav ON fav.id='K~'||item.id WHERE epg.start<=:now AND epg.stop>:now")
