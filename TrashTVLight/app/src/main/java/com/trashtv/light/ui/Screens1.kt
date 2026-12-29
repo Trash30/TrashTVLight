@@ -155,7 +155,7 @@ fun HomeScreen(repo: Repo, vm: UiVm) {
         if (recent.isNotEmpty()) item {
             Section("Dernières chaînes regardées") {
                 items(recent, key = { it.id }) { p ->
-                    ChannelCard(p.title, p.poster, null, { vm.play = PlayReq(p.id, "LIVE", p.title, null, p.poster, p.url) },
+                    ChannelCard(p.title, p.poster, null, { vm.play = PlayReq(p.id.removePrefix("K~"), "LIVE", p.title, null, p.poster, p.url) },
                         { confirm = "Retirer « ${p.title} » de l'historique ?" to { scope.launch { dao.delProg(p.id) } } })
                 }
             }
