@@ -25,6 +25,7 @@ import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.memory.MemoryCache
 import com.trashtv.light.data.Repo
+import com.trashtv.light.data.Timeshift
 import com.trashtv.light.data.UA
 import com.trashtv.light.ui.*
 import kotlinx.coroutines.delay
@@ -32,6 +33,8 @@ import okhttp3.OkHttpClient
 
 class App : Application(), ImageLoaderFactory {
     val repo by lazy { Repo(this) }
+
+    override fun onCreate() { super.onCreate(); Timeshift.clean(this) }
 
     override fun newImageLoader(): ImageLoader = ImageLoader.Builder(this)
         .crossfade(false)

@@ -123,7 +123,11 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
             override fun onTracksChanged(t: Tracks) { tracks = t; menuTick++ }
             override fun onIsPlayingChanged(p: Boolean) { playing = p }
             override fun onPlayWhenReadyChanged(ready: Boolean, reason: Int) { paused = !ready }
-            override fun onPlaybackStateChanged(state: Int) { if (state == Player.STATE_READY) err = false }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) err = false
+                // Direct lu sans tampon : la fin du flux est une coupure
+                else if (state == Player.STATE_ENDED && isLive && ts == null) { err = true; errN++; errMsg = "Flux coupé par le serveur" }
+            }
         }
         player.addListener(l)
         onDispose {
@@ -165,7 +169,8 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
         player.playWhenReady = play
     }
     fun playDirect() {
-        player.setMediaItem(MediaItem.fromUri(cur.url), cur.startMs.coerceAtLeast(0))
+        // Direct : position par défaut (en HLS, 0 serait le plus ancien segment, vite effacé par le serveur)
+        if (isLive) player.setMediaItem(MediaItem.fromUri(cur.url)) else player.setMediaItem(MediaItem.fromUri(cur.url), cur.startMs.coerceAtLeast(0))
         player.prepare()
         player.playWhenReady = true
     }
@@ -179,16 +184,26 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
         if (isLive && !firstLoad) { player.stop(); player.clearMediaItems(); ts?.close(); ts = null; delay(400) }
         firstLoad = false
         err = false; errN = 0; behind = 0; loadingSince = System.currentTimeMillis()
-        val t = if (isLive) Timeshift.open(cur.url, ctx.cacheDir) else null
+        val t = if (isLive) Timeshift.open(cur.url, ctx) else null
         ts = t
         if (t != null) playFrom(t, 0) else playDirect()
     }
     LaunchedEffect(errN) {
         if (errN in 1..6) {
             delay(3000)
-            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) ts?.let { playFrom(it, it.offsetAt(shownAt(it)), player.playWhenReady) } ?: player.prepare()
+            // Rien à faire si la lecture a été relancée entre-temps
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) || (player.playerError == null && player.playbackState != Player.STATE_ENDED)) return@LaunchedEffect
+            val t = ts
+            when {
+                // En différé après une pause : un essai au même endroit, puis retour au direct
+                t != null -> playFrom(t, if (errN == 1 && behind > 15_000) t.offsetAt(shownAt(t) + 1000) else t.liveOffset(), player.playWhenReady)
+                isLive -> playDirect()
+                else -> player.prepare()
+            }
         }
     }
+    // Lecture stable : les erreurs passées ne comptent plus
+    LaunchedEffect(playing, errN) { if (playing && errN > 0) { delay(10_000); if (player.isPlaying) errN = 0 } }
     // Surveillance du tampon : retard affiché, reconnexions, flux illisible par le tampon
     LaunchedEffect(ts) {
         val t = ts ?: return@LaunchedEffect
@@ -197,10 +212,10 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
             delay(500)
             if (t.unsupported) { t.close(); ts = null; playDirect(); break }
             behind = (android.os.SystemClock.elapsedRealtime() - shownAt(t)).coerceAtLeast(0)
-            if (player.playbackState == Player.STATE_ENDED) t.nextCut(tsStart)?.let { playFrom(t, it, player.playWhenReady) }
+            if (player.playbackState == Player.STATE_ENDED) playFrom(t, t.nextCut(tsStart) ?: t.liveOffset(), player.playWhenReady)
             val e = t.error
             if (e != null && !player.isPlaying && player.playWhenReady) { err = true; errMsg = e; failed = true }
-            else if (failed && e == null) { err = false; failed = false }
+            else if (failed && e == null) { if (player.playerError == null) err = false; failed = false }
         }
     }
 
@@ -258,7 +273,7 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
     }
     fun goLive() {
         val t = ts
-        if (t != null) playFrom(t, t.offsetAt(android.os.SystemClock.elapsedRealtime() - 2000)) else reload++
+        if (t != null) playFrom(t, t.liveOffset()) else reload++
         behind = 0; infoTick++
     }
 
@@ -326,7 +341,7 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
             Column(Modifier.align(Alignment.Center).background(Color(0xCC0D1013), RoundedCornerShape(12.dp)).padding(24.dp)) {
                 T("Flux indisponible", 22, Warn, FontWeight.SemiBold)
                 T(errMsg, 14, Warn, maxLines = 3)
-                T(if (ts != null) "Nouvelle tentative…" else if (errN <= 6) "Nouvelle tentative… ($errN/6)" else "Appuyez sur OK pour réessayer.", 15, TextLo)
+                T(if (errN in 1..6) "Nouvelle tentative… ($errN/6)" else if (errN == 0) "Nouvelle tentative…" else "Appuyez sur OK pour réessayer.", 15, TextLo)
             }
         }
 
