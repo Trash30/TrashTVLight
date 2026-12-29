@@ -197,7 +197,7 @@ fun LiveScreen(repo: Repo, vm: UiVm) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Tile({ vm.play = repo.liveReq(ch, items) }, Modifier.weight(1f).height(62.dp), toggle, scale = 1.015f) {
                     Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        T(ch.num.toString(), 15, TextLo, modifier = Modifier.width(42.dp))
+                        T(Tnt.dial(ch)?.toString() ?: "", 15, TextLo, modifier = Modifier.width(42.dp))
                         Img(ch.icon, Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)), ch.name, 96, 96, fit = true)
                         Column(Modifier.weight(1f)) {
                             T(ch.name, 16, TextHi, FontWeight.SemiBold)

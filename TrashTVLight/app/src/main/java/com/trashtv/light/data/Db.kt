@@ -69,7 +69,7 @@ interface AppDao {
     @Query("SELECT * FROM item WHERE kind=:kind AND cid=:cid ORDER BY num, name") fun items(kind: String, cid: String): Flow<List<Item>>
     @Query("SELECT * FROM item WHERE kind=:kind AND cid NOT IN (SELECT rid FROM cat WHERE kind=:kind AND hidden=1) ORDER BY name")
     fun searchable(kind: String): Flow<List<Item>>
-    @Query("SELECT item.* FROM item JOIN fav ON item.id=fav.id WHERE item.kind=:kind ORDER BY fav.added DESC") fun favs(kind: String): Flow<List<Item>>
+    @Query("SELECT item.* FROM item JOIN fav ON item.id=fav.id WHERE item.kind=:kind ORDER BY CASE WHEN item.kind='LIVE' THEN fav.added ELSE -fav.added END") fun favs(kind: String): Flow<List<Item>>
     @Query("SELECT id FROM fav") fun favIds(): Flow<List<String>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insFav(f: Fav)
     @Query("DELETE FROM fav WHERE id=:id") suspend fun delFav(id: String)
@@ -86,7 +86,7 @@ interface AppDao {
     @Query("SELECT * FROM prog WHERE kind='LIVE' AND id NOT LIKE 'K~%' ORDER BY updated DESC LIMIT 20") fun recentLive(): Flow<List<Prog>>
     @Query("SELECT * FROM prog WHERE kind='LIVE' AND id LIKE 'K~%' ORDER BY updated DESC LIMIT 20") fun recentLiveK(): Flow<List<Prog>>
     // Mode Kids : favoris séparés (id préfixé K~) et catégories autorisées uniquement
-    @Query("SELECT item.* FROM item JOIN fav ON fav.id='K~'||item.id WHERE item.kind=:kind ORDER BY fav.added DESC") fun favsK(kind: String): Flow<List<Item>>
+    @Query("SELECT item.* FROM item JOIN fav ON fav.id='K~'||item.id WHERE item.kind=:kind ORDER BY CASE WHEN item.kind='LIVE' THEN fav.added ELSE -fav.added END") fun favsK(kind: String): Flow<List<Item>>
     @Query("SELECT * FROM item WHERE kind=:kind AND (cid IN (:cids) OR id IN (:ids)) ORDER BY name") fun searchableIn(kind: String, cids: List<String>, ids: List<String>): Flow<List<Item>>
     @Query("SELECT * FROM item WHERE kind=:kind AND (cid IN (:cids) OR id IN (:ids)) ORDER BY added DESC, rowid DESC LIMIT 30") fun latestIn(kind: String, cids: List<String>, ids: List<String>): Flow<List<Item>>
     @Query("SELECT * FROM item WHERE kind='LIVE' AND (cid IN (:cids) OR id IN (:ids)) ORDER BY num, name") suspend fun liveIn(cids: List<String>, ids: List<String>): List<Item>

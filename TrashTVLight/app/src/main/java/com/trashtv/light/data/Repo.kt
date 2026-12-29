@@ -11,6 +11,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -449,7 +450,22 @@ class Repo(private val ctx: Context) {
 
     // ---------- Contenu ----------
     suspend fun allLive() = if (kids.value) dao.liveIn(kidRids("LIVE"), kidIds("LIVE")) else dao.visibleLive()
-    suspend fun liveByNum(n: Int) = if (kids.value) dao.liveByNumIn(n, kidRids("LIVE"), kidIds("LIVE")) else dao.liveByNum(n)
+    /**
+     * Chaîne tapée à la télécommande : le numéro TNT d'abord, sinon celui du fournisseur.
+     * Entre plusieurs versions d'une chaîne : le favori, puis la catégorie en cours, puis la HD.
+     */
+    suspend fun liveByNum(n: Int, cid: String? = null): Item? {
+        val tnt = allLive().filter { Tnt.number(it.name) == n }
+        if (tnt.isNotEmpty()) {
+            val favs = favIds().first()
+            val hd = Regex("\\bHD\\b", RegexOption.IGNORE_CASE)
+            return tnt.minByOrNull { c ->
+                val f = favs.indexOf(c.id)
+                if (f >= 0) 0 else if (c.cid == cid) 1 else if (hd.containsMatchIn(c.name)) 2 else 3
+            }
+        }
+        return if (kids.value) dao.liveByNumIn(n, kidRids("LIVE"), kidIds("LIVE")) else dao.liveByNum(n)
+    }
 
     suspend fun toggleFav(id: String, isFav: Boolean) {
         val k = pid(id)

@@ -72,6 +72,8 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
     var showInfo by remember { mutableStateOf(true) }
     var menu by remember { mutableStateOf(false) }
     var menuTick by remember { mutableIntStateOf(0) }
+    var favList by remember { mutableStateOf(false) }
+    val favs by remember { repo.favs("LIVE") }.collectAsState(emptyList())
     var digits by remember { mutableStateOf("") }
     var errN by remember { mutableIntStateOf(0) }
     var err by remember { mutableStateOf(false) }
@@ -144,7 +146,7 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
                     player.playWhenReady = false   // au retour : en pause, là où on en était
                 }
                 player.stop()
-                menu = false
+                menu = false; favList = false
                 if (r.kind == "LIVE") { ts?.close(); ts = null; stopped = true }
             } else if (ev == Lifecycle.Event.ON_START) {
                 if (stopped) { stopped = false; reload++ }   // direct : on repart à l'instant présent
@@ -224,14 +226,19 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
     LaunchedEffect(digits) {
         if (digits.isNotEmpty()) {
             delay(1500)
-            val n = digits.toIntOrNull(); digits = ""
-            if (n != null) repo.liveByNum(n)?.let { it2 ->
-                if (zap.none { z -> z.id == it2.id }) zap = repo.allLive()
-                curItem = it2; epgId = it2.epgId; cur = repo.liveReq(it2, zap); infoTick++
+            val n = digits.toIntOrNull(); val from = curItem?.cid
+            // Recherche lancée à part : vider « digits » relance cet effet et l'annulerait
+            if (n != null) scope.launch {
+                repo.liveByNum(n, from)?.let { found ->
+                    if (zap.none { z -> z.id == found.id }) zap = repo.allLive()
+                    curItem = found; epgId = found.epgId; cur = repo.liveReq(found, zap); infoTick++
+                }
             }
+            digits = ""
         }
     }
-    LaunchedEffect(menu, menuTick) { delay(60); runCatching { if (menu) menuFr.requestFocus() else fr.requestFocus() } }
+    // La liste des favoris place elle-même sa sélection
+    LaunchedEffect(menu, menuTick, favList) { delay(60); runCatching { if (menu) menuFr.requestFocus() else if (!favList) fr.requestFocus() } }
 
     fun zapBy(d: Int) {
         if (zap.isEmpty()) return
@@ -255,23 +262,29 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
         behind = 0; infoTick++
     }
 
-    BackHandler { if (menu) menu = false else onExit() }
+    BackHandler { if (menu) menu = false else if (favList) favList = false else onExit() }
 
     Box(
         Modifier.fillMaxSize().background(Color.Black)
             .onPreviewKeyEvent { ev ->
                 // Retour dans le menu : sans cela, le premier appui ne fait que retirer la sélection
                 if (menu && ev.nativeKeyEvent.keyCode == KEYCODE_BACK) { if (ev.type == KeyEventType.KeyUp) menu = false; return@onPreviewKeyEvent true }
-                if (menu || ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val code = ev.nativeKeyEvent.keyCode
+                // Liste des favoris : haut, bas et OK vont à la liste ; retour, gauche et droite la referment
+                if (favList) {
+                    if (code == KEYCODE_BACK) { if (ev.type == KeyEventType.KeyUp) favList = false; return@onPreviewKeyEvent true }
+                    if (code == KEYCODE_DPAD_LEFT || code == KEYCODE_DPAD_RIGHT) { if (ev.type == KeyEventType.KeyDown && ev.nativeKeyEvent.repeatCount == 0) favList = false; return@onPreviewKeyEvent true }
+                    return@onPreviewKeyEvent false
+                }
+                if (menu || ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val rep = ev.nativeKeyEvent.repeatCount
                 when (code) {
                     in KEYCODE_0..KEYCODE_9 -> { if (isLive) { digits = (digits + (code - KEYCODE_0)).takeLast(4); true } else false }
                     in KEYCODE_NUMPAD_0..KEYCODE_NUMPAD_9 -> { if (isLive) { digits = (digits + (code - KEYCODE_NUMPAD_0)).takeLast(4); true } else false }
                     KEYCODE_DPAD_UP, KEYCODE_CHANNEL_UP, KEYCODE_MEDIA_NEXT -> { if (isLive) zapBy(1) else infoTick++; true }
                     KEYCODE_DPAD_DOWN, KEYCODE_CHANNEL_DOWN, KEYCODE_MEDIA_PREVIOUS -> { if (isLive) zapBy(-1) else menu = true; true }
-                    // Direct : pas de navigation dans le flux, flèche droite ouvre le menu
-                    KEYCODE_DPAD_LEFT -> { if (isLive) infoTick++ else seek(-(10_000L + minOf(rep, 20) * 4000L)); true }
+                    // Direct : pas de navigation dans le flux, gauche ouvre les favoris, droite le menu
+                    KEYCODE_DPAD_LEFT -> { if (isLive) { if (rep == 0) favList = true } else seek(-(10_000L + minOf(rep, 20) * 4000L)); true }
                     KEYCODE_DPAD_RIGHT -> { if (isLive) menu = true else seek(10_000L + minOf(rep, 20) * 4000L); true }
                     KEYCODE_MEDIA_REWIND -> { if (!isLive) seek(-30_000); true }
                     KEYCODE_MEDIA_FAST_FORWARD -> { if (!isLive) seek(30_000); true }
@@ -318,11 +331,11 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
         }
 
         val showBar = showInfo || (!isLive && !playing) || (isLive && paused)
-        if (showBar && !menu) {
+        if (showBar && !menu && !favList) {
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6000000)))).padding(start = 56.dp, end = 56.dp, bottom = 40.dp, top = 80.dp)) {
                 if (isLive) {
                     Row(horizontalArrangement = Arrangement.spacedBy(22.dp), verticalAlignment = Alignment.Bottom) {
-                        T(curItem?.num?.toString() ?: "", 56, Accent, FontWeight.Light, modifier = Modifier.widthIn(min = 90.dp))
+                        T(curItem?.let { Tnt.dial(it) }?.toString() ?: "", 56, Accent, FontWeight.Light, modifier = Modifier.widthIn(min = 90.dp))
                         Img(cur.poster, Modifier.size(56.dp).clip(RoundedCornerShape(10.dp)), cur.title, 128, 128, fit = true)
                         Column(Modifier.weight(1f)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -343,7 +356,7 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { T(fmtTime(now.start), 15, TextLo, modifier = Modifier.width(52.dp)); T(now.title, 15, TextLo) }
                             }
                         }
-                        T(if (paused) "OK menu, puis Reprendre" else "▲ ▼ chaîne · OK ou ▶ menu : pause, favori", 13, TextLo)
+                        T(if (paused) "OK menu, puis Reprendre" else "◀ favoris · ▲ ▼ chaîne · OK ou ▶ menu", 13, TextLo)
                     }
                 } else {
                     Column {
@@ -355,6 +368,15 @@ fun PlayerScreen(repo: Repo, req: PlayReq, onExit: () -> Unit) {
                         Row { T(fmtDur(pos), 15, Color(0xFFC3CAD0), modifier = Modifier.weight(1f)); T(if (playing) "◀ ▶ ±10 s · ▼ langue & sous-titres" else "❚❚ Pause", 13, TextLo); Spacer(Modifier.width(20.dp)); T(fmtDur(dur), 15, Color(0xFFC3CAD0)) }
                     }
                 }
+            }
+        }
+
+        if (favList) {
+            FavPanel(repo, favs, cur.id) { c ->
+                // Ensuite, haut et bas zappent parmi les favoris
+                favList = false; zap = favs
+                if (c.id != cur.id) { curItem = c; epgId = c.epgId; cur = repo.liveReq(c, favs) }
+                infoTick++
             }
         }
 
