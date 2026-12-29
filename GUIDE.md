@@ -61,6 +61,8 @@ Un espace séparé où seuls les contenus autorisés apparaissent.
 
 **Pré-cocher selon les noms** sélectionne les catégories qui évoquent les enfants (jeunesse, dessins animés…). Cela se fait aussi tout seul à la première activation si rien n'est coché. **Vérifiez cette sélection** : elle ne se base que sur les noms. Dans une catégorie autorisée en entier, les contenus ajoutés plus tard par le fournisseur sont visibles eux aussi.
 
+Si le fournisseur déplace dans une autre catégorie un titre coché un par un, ce titre n'est plus autorisé : cochez-le à nouveau dans sa nouvelle catégorie.
+
 ### Entrer et sortir
 
 - Entrer : bouton **Kids** en haut à droite, ou icône **TrashTV Kids** sur l'écran d'accueil de la TV.
@@ -70,16 +72,28 @@ En mode Kids, les onglets Replay et Réglages disparaissent. Les favoris et « R
 
 > ⚠️ **Ce n'est pas un contrôle parental verrouillé.** Il n'y a pas de code : un enfant peut appuyer sur **Quitter Kids**, ou ouvrir l'icône normale de l'appli.
 
+## Mise à jour des données
+
+Au lancement, l'appli ne recharge que ce qui est trop ancien :
+
+| Données | Rechargées au lancement si elles ont plus de |
+| --- | --- |
+| Chaînes, films et séries | 12 h |
+| Guide TV | 4 h |
+
+Un film tout juste ajouté par le fournisseur peut donc ne pas apparaître tout de suite. Pour tout recharger sans attendre : **Réglages > Actualiser les données**.
+
 ## Réglages utiles
 
 - **Masquer des catégories** : retire ce qui ne vous intéresse pas de Live, Programme, Films et Séries.
-- **Actualiser les données** : recharge les chaînes, le catalogue et le guide TV.
+- **Actualiser les données** : recharge tout de suite les chaînes, le catalogue et le guide TV.
 - **Format du flux en direct** : TS ou HLS. Essayez l'autre si le direct se lit mal.
 - **Mémoire tampon** : augmentez-la si l'image saccade.
 - **Changer de compte** : efface les favoris et la progression.
 
 ## En cas de souci
 
+- **Un ajout récent du fournisseur n'apparaît pas** : actualisez les données.
 - **« Flux indisponible »** : l'appli réessaie toute seule ; OK relance.
 - **Pas d'infos de programme** : le fournisseur n'en donne pas pour cette chaîne, ou actualisez les données.
 - **Onglet Replay vide** : l'abonnement n'annonce pas de replay.
