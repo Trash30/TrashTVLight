@@ -16,7 +16,9 @@ class Prefs(ctx: Context) {
 
     fun saveAccount(a: Account?) {
         sp.edit().apply {
-            if (a == null) { remove("type"); remove("lastSync"); remove("lastEpg") }
+            // Autre compte : tout est à recharger
+            remove("lastSync"); remove("lastEpg"); remove("m3uEpg")
+            if (a == null) remove("type")
             else { putString("type", a.type); putString("server", a.server); putString("user", a.user); putString("pass", a.pass); putString("m3u", a.m3u) }
         }.apply()
     }
@@ -42,6 +44,9 @@ class Prefs(ctx: Context) {
 
     var lastSync: Long get() = sp.getLong("lastSync", 0); set(v) = sp.edit().putLong("lastSync", v).apply()
     var lastEpg: Long get() = sp.getLong("lastEpg", 0); set(v) = sp.edit().putLong("lastEpg", v).apply()
+
+    // Adresse du guide TV annoncée par la playlist M3U
+    var m3uEpg: String? get() = sp.getString("m3uEpg", null); set(v) = sp.edit().putString("m3uEpg", v).apply()
 
     // Réglages
     var liveFmt: String get() = sp.getString("liveFmt", "ts")!!; set(v) = sp.edit().putString("liveFmt", v).apply()

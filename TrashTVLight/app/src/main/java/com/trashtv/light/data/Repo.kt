@@ -32,6 +32,10 @@ import java.util.zip.GZIPInputStream
 
 const val UA = "TrashTVLight/1.0"
 
+// Au lancement, les données plus récentes que cela ne sont pas retéléchargées
+private const val CONTENT_MAX_AGE = 12 * 3600_000L
+private const val EPG_MAX_AGE = 4 * 3600_000L
+
 data class PlayReq(
     val id: String,
     val kind: String,              // LIVE | VOD | EP
@@ -73,9 +77,13 @@ class Repo(private val ctx: Context) {
 
     init {
         if (account.value != null) scope.launch {
-            syncAll(contentToo = true)
+            val content = dao.countOnce() == 0 || isOld(prefs.lastSync, CONTENT_MAX_AGE)
+            if (content || dao.epgCount() == 0 || isOld(prefs.lastEpg, EPG_MAX_AGE)) syncAll(contentToo = content)
         }
     }
+
+    /** Une date dans le futur (horloge de la TV déréglée) compte comme périmée. */
+    private fun isOld(t: Long, maxAge: Long) = System.currentTimeMillis() - t !in 0 until maxAge
 
     // ---------- URLs ----------
     private fun get(url: String): okhttp3.Response {
@@ -170,8 +178,8 @@ class Repo(private val ctx: Context) {
         } finally { syncMsg.value = null }
         try {
             epgMsg.value = "Guide TV en cours de mise à jour…"
-            syncEpg(a)
-            prefs.lastEpg = System.currentTimeMillis()
+            prefs.lastEpg = 0   // guide interrompu en cours de route : à reprendre au prochain lancement
+            if (syncEpg(a)) prefs.lastEpg = System.currentTimeMillis()
         } catch (_: Exception) { } finally { epgMsg.value = null }
     }
 
@@ -258,7 +266,6 @@ class Repo(private val ctx: Context) {
                     if (t.startsWith("#EXTM3U")) {
                         val at = attr.findAll(t).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
                         epgUrl = at["url-tvg"] ?: at["x-tvg-url"]
-                        epgUrl?.let { prefsEpg = it.split(',').first().trim() }
                     } else if (t.startsWith("#EXTINF")) {
                         val at = attr.findAll(t).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
                         val name = t.substringAfterLast(',', "").trim().ifBlank { at["tvg-name"] ?: "?" }
@@ -283,14 +290,13 @@ class Repo(private val ctx: Context) {
                     }
                     line = br.readLine()
                 }
+                prefs.m3uEpg = epgUrl?.split(',')?.first()?.trim()?.ifBlank { null }
             }
         }
         if (batch.isNotEmpty()) dao.insItems(batch.toList())
         dao.insCats(cats.values.toList())
         for (k in kinds) purge(k, oldIds[k]!!, seen, oldCats[k]!!, cats.values.filter { it.kind == k }.map { it.rid }.toSet())
     }
-
-    private var prefsEpg: String? = null
 
     // ---------- EPG ----------
     private fun parseTime(s: String): Long {
@@ -306,10 +312,11 @@ class Repo(private val ctx: Context) {
         return ep * 1000
     }
 
-    private suspend fun syncEpg(a: Account) {
-        val url = if (a.isXtream) "${a.server}/xmltv.php?username=${Uri.encode(a.user)}&password=${Uri.encode(a.pass)}" else (prefsEpg ?: return)
+    /** Renvoie false s'il n'y avait rien à charger. */
+    private suspend fun syncEpg(a: Account): Boolean {
+        val url = if (a.isXtream) "${a.server}/xmltv.php?username=${Uri.encode(a.user)}&password=${Uri.encode(a.pass)}" else (prefs.m3uEpg ?: return false)
         val ids = dao.epgIds().toHashSet()
-        if (ids.isEmpty()) return
+        if (ids.isEmpty()) return false
         val now = System.currentTimeMillis()
         get(url).use { r ->
             var input: InputStream = BufferedInputStream(r.body!!.byteStream(), 65536)
@@ -351,6 +358,7 @@ class Repo(private val ctx: Context) {
             if (first) dao.delEpg()
             if (batch.isNotEmpty()) dao.insEpg(batch.toList())
         }
+        return true
     }
 
     suspend fun nowMap(cid: String): Map<String, Epg> {
@@ -413,8 +421,17 @@ class Repo(private val ctx: Context) {
         prefs.setKidsCats(set)
     }
 
-    private fun kidRids(kind: String) = prefs.kidsCats().filter { it.startsWith("$kind|") }.map { it.substringAfter('|') }
-    private fun kidIds(kind: String) = prefs.kidsItems().mapNotNull { e -> e.split('|', limit = 3).takeIf { it.size == 3 && it[0] == kind }?.get(1) }
+    /** Contenu autorisé : catégories entières, et titres cochés un par un dans les catégories de [partial]. */
+    private class KidScope(val whole: Set<String>, val picks: Set<String>, partial: Set<String>) {
+        val cids = (whole + partial).toList()
+        fun allows(i: Item) = i.cid in whole || i.id in picks
+    }
+    private fun kidScope(kind: String): KidScope {
+        val picks = prefs.kidsItems().map { it.split('|', limit = 3) }.filter { it.size == 3 && it[0] == kind }
+        return KidScope(
+            prefs.kidsCats().filter { it.startsWith("$kind|") }.map { it.substringAfter('|') }.toSet(),
+            picks.map { it[1] }.toSet(), picks.map { it[2] }.toSet())
+    }
 
     /** Dans une catégorie non autorisée en entier, ne garde que les titres cochés. */
     fun kidKeep(kind: String, cid: String, list: List<Item>): List<Item> {
@@ -439,17 +456,26 @@ class Repo(private val ctx: Context) {
     fun favs(kind: String) = if (kids.value) dao.favsK(kind) else dao.favs(kind)
     fun continueList() = if (kids.value) dao.continueListK() else dao.continueList()
     fun recentLive() = if (kids.value) dao.recentLiveK() else dao.recentLive()
-    fun latest(kind: String) = if (kids.value) dao.latestIn(kind, kidRids(kind), kidIds(kind)) else dao.latest(kind)
-    fun searchIndex(kind: String): Flow<List<Search.Entry>> =
-        (if (kids.value) dao.searchableIn(kind, kidRids(kind), kidIds(kind)) else dao.searchable(kind))
-            .map { l -> l.map { Search.Entry(it) } }.flowOn(Dispatchers.Default)
+    fun latest(kind: String): Flow<List<Item>> {
+        if (!kids.value) return dao.latest(kind)
+        val k = kidScope(kind)
+        return dao.latestIn(kind, k.cids).map { l -> l.asSequence().filter(k::allows).take(30).toList() }.flowOn(Dispatchers.Default)
+    }
+    fun searchIndex(kind: String): Flow<List<Search.Entry>> {
+        val items = if (kids.value) { val k = kidScope(kind); dao.searchableIn(kind, k.cids).map { l -> l.filter(k::allows) } } else dao.searchable(kind)
+        return items.map { l -> l.map { Search.Entry(it) } }.flowOn(Dispatchers.Default)
+    }
     fun prog(id: String) = dao.prog(pid(id))
     fun progLike(prefix: String) = dao.progLike(pid(prefix))
     suspend fun delProg(id: String) = dao.delProg(pid(id))
     suspend fun delProgLike(prefix: String) = dao.delProgLike(pid(prefix))
 
     // ---------- Contenu ----------
-    suspend fun allLive() = if (kids.value) dao.liveIn(kidRids("LIVE"), kidIds("LIVE")) else dao.visibleLive()
+    suspend fun allLive(): List<Item> {
+        if (!kids.value) return dao.visibleLive()
+        val k = kidScope("LIVE")
+        return dao.liveIn(k.cids).filter(k::allows)
+    }
     /**
      * Chaîne tapée à la télécommande : le numéro TNT d'abord, sinon celui du fournisseur.
      * Entre plusieurs versions d'une chaîne : le favori, puis la catégorie en cours, puis la HD.
@@ -464,7 +490,9 @@ class Repo(private val ctx: Context) {
                 if (f >= 0) 0 else if (c.cid == cid) 1 else if (hd.containsMatchIn(c.name)) 2 else 3
             }
         }
-        return if (kids.value) dao.liveByNumIn(n, kidRids("LIVE"), kidIds("LIVE")) else dao.liveByNum(n)
+        if (!kids.value) return dao.liveByNum(n)
+        val k = kidScope("LIVE")
+        return dao.liveByNumIn(n, k.cids).firstOrNull(k::allows)
     }
 
     suspend fun toggleFav(id: String, isFav: Boolean) {

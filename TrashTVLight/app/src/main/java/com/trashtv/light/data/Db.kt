@@ -85,12 +85,13 @@ interface AppDao {
     @Query("SELECT * FROM prog WHERE kind<>'LIVE' AND done=0 AND id LIKE 'K~%' ORDER BY updated DESC LIMIT 30") fun continueListK(): Flow<List<Prog>>
     @Query("SELECT * FROM prog WHERE kind='LIVE' AND id NOT LIKE 'K~%' ORDER BY updated DESC LIMIT 20") fun recentLive(): Flow<List<Prog>>
     @Query("SELECT * FROM prog WHERE kind='LIVE' AND id LIKE 'K~%' ORDER BY updated DESC LIMIT 20") fun recentLiveK(): Flow<List<Prog>>
-    // Mode Kids : favoris séparés (id préfixé K~) et catégories autorisées uniquement
+    // Mode Kids : favoris séparés (id préfixé K~) et catégories autorisées uniquement.
+    // Les titres cochés un par un sont filtrés dans Repo : SQLite limite une requête à 999 variables avant Android 12.
     @Query("SELECT item.* FROM item JOIN fav ON fav.id='K~'||item.id WHERE item.kind=:kind ORDER BY CASE WHEN item.kind='LIVE' THEN fav.added ELSE -fav.added END") fun favsK(kind: String): Flow<List<Item>>
-    @Query("SELECT * FROM item WHERE kind=:kind AND (cid IN (:cids) OR id IN (:ids)) ORDER BY name") fun searchableIn(kind: String, cids: List<String>, ids: List<String>): Flow<List<Item>>
-    @Query("SELECT * FROM item WHERE kind=:kind AND (cid IN (:cids) OR id IN (:ids)) ORDER BY added DESC, rowid DESC LIMIT 30") fun latestIn(kind: String, cids: List<String>, ids: List<String>): Flow<List<Item>>
-    @Query("SELECT * FROM item WHERE kind='LIVE' AND (cid IN (:cids) OR id IN (:ids)) ORDER BY num, name") suspend fun liveIn(cids: List<String>, ids: List<String>): List<Item>
-    @Query("SELECT * FROM item WHERE kind='LIVE' AND num=:n AND (cid IN (:cids) OR id IN (:ids)) LIMIT 1") suspend fun liveByNumIn(n: Int, cids: List<String>, ids: List<String>): Item?
+    @Query("SELECT * FROM item WHERE kind=:kind AND cid IN (:cids) ORDER BY name") fun searchableIn(kind: String, cids: List<String>): Flow<List<Item>>
+    @Query("SELECT * FROM item WHERE kind=:kind AND cid IN (:cids) ORDER BY added DESC, rowid DESC") fun latestIn(kind: String, cids: List<String>): Flow<List<Item>>
+    @Query("SELECT * FROM item WHERE kind='LIVE' AND cid IN (:cids) ORDER BY num, name") suspend fun liveIn(cids: List<String>): List<Item>
+    @Query("SELECT * FROM item WHERE kind='LIVE' AND num=:n AND cid IN (:cids)") suspend fun liveByNumIn(n: Int, cids: List<String>): List<Item>
     @Query("SELECT epg.* FROM epg JOIN item ON item.epgId=epg.epgId JOIN fav ON fav.id='K~'||item.id WHERE epg.start<=:now AND epg.stop>:now")
     suspend fun nowFavK(now: Long): List<Epg>
     @Query("SELECT epg.* FROM epg JOIN item ON item.epgId=epg.epgId JOIN fav ON fav.id='K~'||item.id WHERE epg.stop>:from AND epg.start<:to ORDER BY epg.start")
